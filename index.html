@@ -100,6 +100,13 @@ button{cursor:pointer}
   <div class="acts"><button type="button" class="btn" id="btn-undo">Annuler</button></div>
 </section>
 
+<button type="button" id="btn-man">Saisie sans code-barres
+<style>
+#btn-man{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:4;min-height:52px;padding:0 22px;border-radius:99px;border:1px solid var(--line);background:rgba(20,26,23,.92);font-weight:600;white-space:nowrap}
+#card:not([hidden]) ~ #btn-man{display:none}
+</style>
+</button>
+
 <div class="scrim" id="scrim" hidden>
 <style>
 .scrim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
@@ -121,6 +128,20 @@ button{cursor:pointer}
 .msg.bad{color:#ffb4b4}
 .msg.ok{color:#8fe3b2}
 code.big{font-size:19px;color:#fff;letter-spacing:.04em}
+.mq2{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 4px}
+.mq2 .st{display:flex;align-items:center;gap:6px}
+.mq2 .st button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:#0b0f0d;font-size:22px}
+.mq2 .st span{min-width:56px;text-align:center;font-weight:700}
+.mlist{max-height:44vh;max-height:44dvh;overflow-y:auto;margin-top:8px}
+.mrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.mi{min-width:0}
+.mi b{display:block;overflow-wrap:anywhere}
+.mi small{color:var(--mut)}
+.mc{display:flex;align-items:center;gap:6px}
+.mc button{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);background:#0b0f0d;font-size:26px;font-weight:700;line-height:1}
+.mc .mn{color:#ff8e92}
+.mc .pl{color:var(--in)}
+.mqty{min-width:44px;text-align:center;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 </style>
   <div class="sheet" id="sheet">
     <div class="pane" data-pane="unknown" hidden>
@@ -132,9 +153,18 @@ code.big{font-size:19px;color:#fff;letter-spacing:.04em}
       <p class="msg" id="u-msg" role="status"></p>
       <div class="foot"><button type="button" class="btn" id="u-cancel">Ignorer</button><button type="button" class="btn pri" id="u-new">Créer un article</button></div>
     </div>
+    <div class="pane" data-pane="manual" hidden>
+      <h2>Saisie sans code-barres</h2>
+      <p>Cherche l’article, puis touche − pour en retirer ou + pour en ajouter.</p>
+      <div class="mq2"><span>Quantité par appui</span><div class="st"><button type="button" id="mq-m" aria-label="Moins">−</button><span id="mq-n">× 1</span><button type="button" id="mq-p" aria-label="Plus">+</button></div></div>
+      <input class="fld" id="m-find" autocomplete="off" placeholder="Chercher un article">
+      <div class="mlist" id="m-list"></div>
+      <p class="msg" id="m-msg" role="status"></p>
+      <div class="foot"><button type="button" class="btn" id="m-close">Fermer</button><button type="button" class="btn pri" id="m-new">Nouvel article</button></div>
+    </div>
     <div class="pane" data-pane="create" hidden>
       <h2>Nouvel article</h2>
-      <p>Code <code class="big" id="n-code"></code></p>
+      <p id="n-intro"></p>
       <div class="seg" id="n-type" role="group" aria-label="Type"><button type="button" data-type="ali" aria-pressed="true">Alimentaire</button><button type="button" data-type="mat" aria-pressed="false">Matériel</button></div>
       <label for="n-name">Nom</label>
       <input class="fld" id="n-name" maxlength="80" autocomplete="off" placeholder="Ex. Cola canette 33 cl">
@@ -271,6 +301,7 @@ async function flush() {
       const body = S.queue[0];
       let j;
       try { j = await post(body); } catch (e) { break; }
+      if (j && j.ok === false && /Clé invalide/.test(j.error || '')) break;
       S.queue.shift();
       if (j.ok && body.action === 'scan' && j.found === false) S.orphans.push({ code: body.code, delta: body.delta });
       if (j.ok && j.item) putItem(j.item);
@@ -349,17 +380,19 @@ $('#u-pick').addEventListener('click', async e => {
 });
 $('#u-cancel').addEventListener('click', () => closeSheet(true));
 function dropOrphan() { if (S.current && S.current.orphan) { S.orphans = S.orphans.filter(o => o.code !== S.current.code); save(); } }
-$('#u-new').addEventListener('click', () => {
-  const ev = S.current; if (!ev) return;
-  $('#n-code').textContent = ev.code; $('#n-name').value = ''; $('#n-cat').value = ''; $('#n-unit').value = 'pièce';
-  $('#n-qty').value = fmt(Math.max(0, ev.delta)); $('#n-exp').value = ''; $('#n-msg').textContent = '';
+$('#u-new').addEventListener('click', () => { if (S.current) openCreate(S.current.code, Math.max(0, S.current.delta)); });
+function openCreate(code, qty) {
+  const intro = $('#n-intro'); intro.textContent = '';
+  if (code) { const c = document.createElement('code'); c.className = 'big'; c.textContent = code; intro.append('Code ', c); } else intro.textContent = 'Article sans code-barres.';
+  $('#n-name').value = ''; $('#n-cat').value = ''; $('#n-unit').value = 'pièce';
+  $('#n-qty').value = fmt(qty); $('#n-exp').value = ''; $('#n-msg').textContent = '';
   $('#cats').innerHTML = ''; [...new Set(S.items.map(i => i.cat).filter(Boolean))].forEach(c => { const o = document.createElement('option'); o.value = c; $('#cats').appendChild(o); });
   setType('ali'); openSheet('create'); $('#n-name').focus();
-});
+}
 let nType = 'ali';
 function setType(t) { nType = t; $$('#n-type button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === t))); $('#n-expw').hidden = t !== 'ali'; }
 $('#n-type').addEventListener('click', e => { const b = e.target.closest('button[data-type]'); if (b) setType(b.dataset.type); });
-$('#n-cancel').addEventListener('click', () => openSheet('unknown'));
+$('#n-cancel').addEventListener('click', () => { if (S.current && S.current.manual) openManual(); else openSheet('unknown'); });
 $('#n-save').addEventListener('click', async () => {
   const ev = S.current; if (!ev) return;
   const msg = $('#n-msg'); msg.className = 'msg bad';
@@ -367,16 +400,69 @@ $('#n-save').addEventListener('click', async () => {
   if (!name) { msg.textContent = 'Donne un nom à l’article.'; return; }
   const qty = num($('#n-qty').value);
   if (!(qty >= 0)) { msg.textContent = 'La quantité doit être un nombre positif.'; return; }
+  if (ev.manual && S.items.some(i => i.name.trim().toLowerCase() === name.toLowerCase())) { msg.textContent = 'Un article porte déjà ce nom : retrouve-le dans la liste.'; return; }
   const body = { action: 'create', eid: uid(), device: S.device, item: { name, type: nType, cat: $('#n-cat').value.trim(), unit: $('#n-unit').value.trim() || 'pièce', qty, exp: nType === 'ali' ? $('#n-exp').value : '', ean: ev.code } };
   msg.className = 'msg'; msg.textContent = 'Enregistrement…';
   $('#n-save').disabled = true;
   try {
     const j = await post(body);
     if (!j.ok) { msg.className = 'msg bad'; msg.textContent = j.error || 'Erreur'; return; }
-    putItem(j.item); closeSheet(true); beep(true); showResult(j.item, 0, j.item.qty, j.item.qty);
+    putItem(j.item); beep(true);
+    if (ev.manual) openManual('Créé : ' + j.item.name + ' (' + fmt(j.item.qty) + ').');
+    else { closeSheet(true); showResult(j.item, 0, j.item.qty, j.item.qty); }
   } catch (err) { msg.className = 'msg bad'; msg.textContent = 'Pas de réseau. Réessaie quand la connexion revient.'; }
   finally { $('#n-save').disabled = false; }
 });
+
+/* ---------- saisie manuelle (articles sans code-barres) ---------- */
+const pendingAdj = {};
+function openManual(note) {
+  S.current = null;
+  $('#m-find').value = ''; $('#m-msg').className = 'msg'; $('#m-msg').textContent = note || '';
+  $('#mq-n').textContent = '× ' + fmt(S.n);
+  renderManual(); openSheet('manual');
+}
+function renderManual() {
+  const q = $('#m-find').value.trim().toLowerCase();
+  const all = S.items.filter(i => !q || (i.name + ' ' + i.cat + ' ' + i.loc).toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const list = all.slice(0, 40), host = $('#m-list'); host.innerHTML = '';
+  if (!list.length) { const p = document.createElement('p'); p.textContent = q ? 'Aucun article ne correspond. Crée-le avec « Nouvel article ».' : 'Aucun article pour l’instant. Crée le premier avec « Nouvel article ».'; host.appendChild(p); return; }
+  list.forEach(it => {
+    const row = document.createElement('div'); row.className = 'mrow';
+    const info = document.createElement('div'); info.className = 'mi';
+    const nm = document.createElement('b'); nm.textContent = it.name;
+    const sm = document.createElement('small'); sm.textContent = [it.cat, it.unit, it.ean ? '' : 'sans code'].filter(Boolean).join(' · ');
+    info.append(nm, sm);
+    const ctl = document.createElement('div'); ctl.className = 'mc';
+    const mk = (cls, d, sign, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.dataset.id = it.id; b.dataset.d = String(d); b.textContent = sign; b.setAttribute('aria-label', label + ' ' + it.name); return b; };
+    const qt = document.createElement('span'); qt.className = 'mqty'; qt.dataset.qty = it.id; qt.textContent = fmt(it.qty);
+    ctl.append(mk('mn', -1, '−', 'Retirer'), qt, mk('pl', 1, '+', 'Ajouter'));
+    row.append(info, ctl); host.appendChild(row);
+  });
+  if (all.length > list.length) { const p = document.createElement('p'); p.textContent = (all.length - list.length) + ' autres articles : affine la recherche.'; host.appendChild(p); }
+}
+function paintQty(it) { const el = $$('#m-list [data-qty]').find(e => e.dataset.qty === it.id); if (el) el.textContent = fmt(it.qty); }
+async function manualAdjust(id, delta) {
+  const it = S.items.find(x => x.id === id); if (!it) return;
+  const msg = $('#m-msg'); msg.className = 'msg'; msg.textContent = '';
+  it.qty = Math.max(0, round((Number(it.qty) || 0) + delta)); save(); paintQty(it);
+  pendingAdj[id] = (pendingAdj[id] || 0) + 1;
+  const body = { action: 'adjust', eid: uid(), id, delta, device: S.device };
+  let j = null;
+  try { j = await post(body); } catch (e) { enqueue(body); msg.textContent = 'Hors ligne : la modification est mise en attente.'; }
+  pendingAdj[id]--;
+  if (!j) return;
+  if (!j.ok) { msg.className = 'msg bad'; msg.textContent = j.error || 'Erreur du serveur'; refreshItems().then(renderManual).catch(() => {}); return; }
+  if (j.item && !pendingAdj[id]) { putItem(j.item); paintQty(j.item); }
+}
+$('#btn-man').addEventListener('click', () => { if (!endpoint()) { openSettings(); return; } openManual(); });
+$('#m-find').addEventListener('input', renderManual);
+$('#m-list').addEventListener('click', e => { const b = e.target.closest('button[data-d]'); if (b) manualAdjust(b.dataset.id, Number(b.dataset.d) * S.n); });
+$('#m-close').addEventListener('click', () => closeSheet(false));
+$('#m-new').addEventListener('click', () => { S.current = { code: '', delta: 1, manual: true }; openCreate('', 1); });
+function stepQty(d) { S.n = Math.max(1, round(S.n + d)); LS.set('inv.n', S.n); $('#mq-n').textContent = '× ' + fmt(S.n); renderTop(); }
+$('#mq-m').addEventListener('click', () => stepQty(-1));
+$('#mq-p').addEventListener('click', () => stepQty(1));
 
 /* ---------- feuilles ---------- */
 const scrim = $('#scrim');
