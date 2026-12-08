@@ -80,6 +80,8 @@ button{cursor:pointer}
 <section id="card" hidden aria-live="polite">
 <style>
 #card{position:fixed;left:12px;right:12px;bottom:max(14px,env(safe-area-inset-bottom));z-index:6;background:var(--card);border:2px solid var(--mode);border-radius:18px;padding:14px 16px;display:grid;gap:6px}
+#card .cimg{position:absolute;right:12px;top:12px;width:64px;height:64px;border-radius:12px;object-fit:cover;border:1px solid var(--line)}
+#card.has-img .nm{padding-right:76px}
 #card .nm{font-size:22px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
 #card .mv{display:flex;align-items:baseline;gap:12px}
 #card .dl{font-size:30px;font-weight:800;color:var(--mode)}
@@ -94,6 +96,7 @@ button{cursor:pointer}
 .btn.dng{color:#ffb4b4}
 .btn:disabled{opacity:.5}
 </style>
+  <img id="c-img" class="cimg" alt="" hidden referrerpolicy="no-referrer">
   <div class="nm" id="c-nm"></div>
   <div class="mv"><span class="dl" id="c-dl"></span><span class="qq" id="c-qq"></span><span class="un" id="c-un"></span></div>
   <div class="tags" id="c-tags"></div>
@@ -106,6 +109,20 @@ button{cursor:pointer}
 #card:not([hidden]) ~ #btn-man{display:none}
 </style>
 </button>
+
+<div id="shoot" hidden>
+<style>
+#shoot{position:fixed;inset:0;z-index:40}
+#sh-frame{position:absolute;left:50%;top:42%;width:min(84vw,56vh);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 100vmax rgba(0,0,0,.5)}
+#sh-t{position:absolute;left:0;right:0;top:calc(42% + min(42vw,28vh) + 14px);margin:0;text-align:center;font-size:15px;color:#fff;text-shadow:0 1px 4px #000;padding:0 24px}
+#sh-bar{position:absolute;left:0;right:0;bottom:max(24px,env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:center;gap:28px}
+#sh-go{width:78px;height:78px;border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.28)}
+body.shooting #top,body.shooting #btn-man,body.shooting #stage,body.shooting #card,body.shooting #scrim{display:none!important}
+</style>
+  <div id="sh-frame"></div>
+  <p id="sh-t">Cadre l’article dans le carré.</p>
+  <div id="sh-bar"><button type="button" class="btn" id="sh-no">Annuler</button><button type="button" id="sh-go" aria-label="Prendre la photo"></button></div>
+</div>
 
 <div class="scrim" id="scrim" hidden>
 <style>
@@ -122,8 +139,21 @@ button{cursor:pointer}
 .foot{display:flex;gap:10px;margin-top:16px}
 .foot .pri{flex:1}
 .pick{display:grid;gap:6px;margin-top:8px}
-.pick button{display:grid;gap:2px;text-align:left;min-height:50px;border-radius:12px;border:1px solid var(--line);background:#0b0f0d;padding:6px 12px}
+.pick button{display:flex;align-items:center;gap:10px;text-align:left;min-height:50px;border-radius:12px;border:1px solid var(--line);background:#0b0f0d;padding:6px 12px}
 .pick small{color:var(--mut)}
+.pick .tx{display:grid;gap:2px;min-width:0}
+.pick img{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none}
+.thumb{width:52px;height:52px;border-radius:12px;border:1px solid var(--line);background:#0b0f0d;padding:0;overflow:hidden;display:grid;place-items:center;color:var(--mut)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb svg{width:24px;height:24px}
+.sheet .lbl{margin:12px 0 5px;font-size:13px;font-weight:600;color:var(--mut)}
+.ph{display:flex;gap:12px;align-items:center}
+.ph-prev{width:84px;height:84px;border-radius:12px;border:1px dashed var(--line);display:grid;place-items:center;overflow:hidden;color:var(--mut);font-size:12px;text-align:center;flex:none}
+.ph-prev img{width:100%;height:100%;object-fit:cover;display:block}
+.ph-btns{display:grid;gap:8px;flex:1}
+.pbig{width:100%;aspect-ratio:1;max-height:40vh;max-height:40dvh;margin:8px auto;border-radius:14px;border:1px dashed var(--line);display:grid;place-items:center;overflow:hidden;color:var(--mut)}
+.pbig img{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+.foot.f3 .btn{flex:1;padding:0 8px}
 .msg{min-height:20px;margin:10px 0 0;font-size:14px}
 .msg.bad{color:#ffb4b4}
 .msg.ok{color:#8fe3b2}
@@ -133,7 +163,7 @@ code.big{font-size:19px;color:#fff;letter-spacing:.04em}
 .mq2 .st button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:#0b0f0d;font-size:22px}
 .mq2 .st span{min-width:56px;text-align:center;font-weight:700}
 .mlist{max-height:44vh;max-height:44dvh;overflow-y:auto;margin-top:8px}
-.mrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.mrow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .mi{min-width:0}
 .mi b{display:block;overflow-wrap:anywhere}
 .mi small{color:var(--mut)}
@@ -176,9 +206,18 @@ code.big{font-size:19px;color:#fff;letter-spacing:.04em}
         <div><label for="n-qty">Quantité en stock</label><input class="fld" id="n-qty" inputmode="decimal" autocomplete="off" value="1"></div>
         <div id="n-expw"><label for="n-exp">DLC (facultatif)</label><input class="fld" id="n-exp" type="date"></div>
       </div>
+      <div class="lbl">Photo (facultatif)</div>
+      <div class="ph"><div class="ph-prev" id="n-prev">Aucune photo</div><div class="ph-btns"><button type="button" class="btn" id="n-shot">Prendre une photo</button><button type="button" class="btn dng" id="n-unshot" hidden>Retirer la photo</button></div></div>
       <datalist id="cats"></datalist>
       <p class="msg" id="n-msg" role="alert"></p>
       <div class="foot"><button type="button" class="btn" id="n-cancel">Retour</button><button type="button" class="btn pri" id="n-save">Créer et enregistrer</button></div>
+    </div>
+    <div class="pane" data-pane="photo" hidden>
+      <h2 id="p-name">Photo</h2>
+      <p>La photo s’affiche dans le tableur, colonne « Photo ».</p>
+      <div class="pbig" id="p-big">Aucune photo</div>
+      <p class="msg" id="p-msg" role="status"></p>
+      <div class="foot f3"><button type="button" class="btn" id="p-close">Retour</button><button type="button" class="btn" id="p-shot">Prendre</button><button type="button" class="btn pri" id="p-save" disabled>Enregistrer</button></div>
     </div>
     <div class="pane" data-pane="settings" hidden>
       <h2>Réglages</h2>
@@ -220,7 +259,7 @@ const S = {
   cfg: LS.get('inv.cfg', null), mode: LS.get('inv.mode', null), n: LS.get('inv.n', 1),
   items: LS.get('inv.items', []), queue: LS.get('inv.queue', []), orphans: LS.get('inv.orphans', []),
   device: LS.get('inv.dev', null) || ('tel-' + Math.random().toString(36).slice(2, 6)),
-  lastCode: '', lastAt: 0, lastOk: { code: '', at: 0 }, last: null, current: null, busy: false
+  local: {}, shoot: null, lastCode: '', lastAt: 0, lastOk: { code: '', at: 0 }, last: null, current: null, busy: false
 };
 if (!(S.n > 0)) S.n = 1;
 LS.set('inv.dev', S.device);
@@ -247,6 +286,42 @@ function putItem(it) {
   if (i >= 0) S.items[i] = it; else S.items.push(it);
   save();
 }
+
+/* ---------- photos ---------- */
+const CAM_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+function thumbUrl(it, w) {
+  const l = S.local[it.id];
+  if (l && it.photo && l.fid === it.photo) return l.url;
+  return it.photo ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(it.photo) + '&sz=w' + (w || 200) : '';
+}
+function imgEl(url) { const im = document.createElement('img'); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.src = url; return im; }
+// Prend une photo carrée dans le flux de la caméra. Renvoie le JPEG (data URL), '' si annulé, null si la caméra est indisponible.
+function takePhoto() {
+  return new Promise(resolve => {
+    if (!$('#cam').videoWidth || S.shoot) { resolve(null); return; }
+    S.shoot = resolve; document.body.classList.add('shooting'); $('#shoot').hidden = false;
+  });
+}
+function endShoot(url) {
+  const r = S.shoot; S.shoot = null; document.body.classList.remove('shooting'); $('#shoot').hidden = true;
+  if (r) r(url);
+}
+function grabFrame() {
+  const v = $('#cam'), vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return null;
+  const vr = v.getBoundingClientRect(), fr = $('#sh-frame').getBoundingClientRect();
+  const k = Math.max(vr.width / vw, vr.height / vh);
+  const ox = (vr.width - vw * k) / 2, oy = (vr.height - vh * k) / 2;
+  let sw = Math.min(fr.width / k, vw), sh = Math.min(fr.height / k, vh); const side = Math.min(sw, sh);
+  let sx = (fr.left - vr.left - ox) / k, sy = (fr.top - vr.top - oy) / k;
+  sx = Math.max(0, Math.min(sx, vw - side)); sy = Math.max(0, Math.min(sy, vh - side));
+  const out = Math.max(1, Math.round(Math.min(640, side))), c = document.createElement('canvas'); c.width = out; c.height = out;
+  c.getContext('2d').drawImage(v, sx, sy, side, side, 0, 0, out, out);
+  let u = c.toDataURL('image/jpeg', 0.72);
+  if (u.length > 700000) u = c.toDataURL('image/jpeg', 0.5);
+  return u;
+}
+$('#sh-go').addEventListener('click', () => endShoot(grabFrame() || null));
+$('#sh-no').addEventListener('click', () => endShoot(''));
 
 /* ---------- sons et retours ---------- */
 let actx = null;
@@ -280,6 +355,10 @@ function showResult(item, before, after, delta, extra) {
   $('#c-dl').textContent = (delta >= 0 ? '+' : '−') + fmt(Math.abs(delta));
   $('#c-qq').textContent = fmt(before) + ' → ' + fmt(after);
   $('#c-un').textContent = item.unit || '';
+  const ci = $('#c-img'), cu = thumbUrl(item, 200);
+  ci.hidden = !cu; c.classList.toggle('has-img', !!cu);
+  ci.onerror = () => { ci.hidden = true; c.classList.remove('has-img'); };
+  if (cu) ci.src = cu;
   const tags = [];
   if (extra && extra.offline) tags.push(['En attente de réseau', 'off']);
   if (after <= 0) tags.push(['Épuisé', '']); else if (item.min > 0 && after <= item.min) tags.push(['Stock bas', '']);
@@ -315,7 +394,7 @@ function onCode(code) {
   const now = Date.now();
   const same = code === S.lastCode && now - S.lastAt < 1500;
   S.lastCode = code; S.lastAt = now;
-  if (same || S.current || S.busy || !scrim.hidden) return;
+  if (same || S.current || S.busy || S.shoot || !scrim.hidden) return;
   if (!S.mode) { hint('Choisis d’abord Entrée ou Sortie.', true); beep(false); return; }
   if (!endpoint()) { openSheet('settings'); return; }
   if (code === S.lastOk.code && now - S.lastOk.at < 2500) return;
@@ -363,7 +442,8 @@ function renderPick() {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.id = it.id;
     const s1 = document.createElement('b'); s1.textContent = it.name;
     const s2 = document.createElement('small'); s2.textContent = [it.cat, it.ean ? 'a déjà un code' : ''].filter(Boolean).join(' · ');
-    b.append(s1, s2); host.appendChild(b);
+    const pu = thumbUrl(it, 100); if (pu) { const im = imgEl(pu); im.onerror = () => im.remove(); b.appendChild(im); }
+    const tx = document.createElement('span'); tx.className = 'tx'; tx.append(s1, s2); b.appendChild(tx); host.appendChild(b);
   });
 }
 $('#u-find').addEventListener('input', renderPick);
@@ -385,10 +465,23 @@ function openCreate(code, qty) {
   const intro = $('#n-intro'); intro.textContent = '';
   if (code) { const c = document.createElement('code'); c.className = 'big'; c.textContent = code; intro.append('Code ', c); } else intro.textContent = 'Article sans code-barres.';
   $('#n-name').value = ''; $('#n-cat').value = ''; $('#n-unit').value = 'pièce';
-  $('#n-qty').value = fmt(qty); $('#n-exp').value = ''; $('#n-msg').textContent = '';
+  $('#n-qty').value = fmt(qty); $('#n-exp').value = ''; $('#n-msg').textContent = ''; setNewPhoto(null);
   $('#cats').innerHTML = ''; [...new Set(S.items.map(i => i.cat).filter(Boolean))].forEach(c => { const o = document.createElement('option'); o.value = c; $('#cats').appendChild(o); });
   setType('ali'); openSheet('create'); $('#n-name').focus();
 }
+let newPhoto = null;
+function setNewPhoto(u) {
+  newPhoto = u || null; const pv = $('#n-prev'); pv.textContent = '';
+  if (newPhoto) pv.appendChild(imgEl(newPhoto)); else pv.textContent = 'Aucune photo';
+  $('#n-unshot').hidden = !newPhoto; $('#n-shot').textContent = newPhoto ? 'Reprendre la photo' : 'Prendre une photo';
+}
+$('#n-shot').addEventListener('click', async () => {
+  const m = $('#n-msg'); m.className = 'msg'; m.textContent = '';
+  const u = await takePhoto();
+  if (u === null) { m.className = 'msg bad'; m.textContent = 'Caméra indisponible : crée l’article sans photo, tu pourras l’ajouter ensuite.'; }
+  else if (u) setNewPhoto(u);
+});
+$('#n-unshot').addEventListener('click', () => setNewPhoto(null));
 let nType = 'ali';
 function setType(t) { nType = t; $$('#n-type button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === t))); $('#n-expw').hidden = t !== 'ali'; }
 $('#n-type').addEventListener('click', e => { const b = e.target.closest('button[data-type]'); if (b) setType(b.dataset.type); });
@@ -402,14 +495,17 @@ $('#n-save').addEventListener('click', async () => {
   if (!(qty >= 0)) { msg.textContent = 'La quantité doit être un nombre positif.'; return; }
   if (ev.manual && S.items.some(i => i.name.trim().toLowerCase() === name.toLowerCase())) { msg.textContent = 'Un article porte déjà ce nom : retrouve-le dans la liste.'; return; }
   const body = { action: 'create', eid: uid(), device: S.device, item: { name, type: nType, cat: $('#n-cat').value.trim(), unit: $('#n-unit').value.trim() || 'pièce', qty, exp: nType === 'ali' ? $('#n-exp').value : '', ean: ev.code } };
+  if (newPhoto) body.image = newPhoto;
   msg.className = 'msg'; msg.textContent = 'Enregistrement…';
   $('#n-save').disabled = true;
   try {
     const j = await post(body);
     if (!j.ok) { msg.className = 'msg bad'; msg.textContent = j.error || 'Erreur'; return; }
+    if (newPhoto && j.item.photo) S.local[j.item.id] = { fid: j.item.photo, url: newPhoto };
     putItem(j.item); beep(true);
-    if (ev.manual) openManual('Créé : ' + j.item.name + ' (' + fmt(j.item.qty) + ').');
-    else { closeSheet(true); showResult(j.item, 0, j.item.qty, j.item.qty); }
+    const note = j.photoError ? ' La photo n’a pas été enregistrée (' + j.photoError + ') : ajoute-la depuis la saisie manuelle.' : '';
+    if (ev.manual) openManual('Créé : ' + j.item.name + ' (' + fmt(j.item.qty) + ').' + note);
+    else { closeSheet(true); showResult(j.item, 0, j.item.qty, j.item.qty); if (note) hint('Photo non enregistrée : ' + j.photoError, true); }
   } catch (err) { msg.className = 'msg bad'; msg.textContent = 'Pas de réseau. Réessaie quand la connexion revient.'; }
   finally { $('#n-save').disabled = false; }
 });
@@ -424,11 +520,14 @@ function openManual(note) {
 }
 function renderManual() {
   const q = $('#m-find').value.trim().toLowerCase();
-  const all = S.items.filter(i => !q || (i.name + ' ' + i.cat + ' ' + i.loc).toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const all = S.items.filter(i => !q || (i.name + ' ' + i.cat + ' ' + i.loc + (q.length >= 4 ? ' ' + i.ean : '')).toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const list = all.slice(0, 40), host = $('#m-list'); host.innerHTML = '';
   if (!list.length) { const p = document.createElement('p'); p.textContent = q ? 'Aucun article ne correspond. Crée-le avec « Nouvel article ».' : 'Aucun article pour l’instant. Crée le premier avec « Nouvel article ».'; host.appendChild(p); return; }
   list.forEach(it => {
     const row = document.createElement('div'); row.className = 'mrow';
+    const th = document.createElement('button'); th.type = 'button'; th.className = 'thumb'; th.dataset.photo = it.id; th.setAttribute('aria-label', 'Photo de ' + it.name);
+    const tu = thumbUrl(it, 200);
+    if (tu) { const im = imgEl(tu); im.onerror = () => { th.innerHTML = CAM_SVG; }; th.appendChild(im); } else th.innerHTML = CAM_SVG;
     const info = document.createElement('div'); info.className = 'mi';
     const nm = document.createElement('b'); nm.textContent = it.name;
     const sm = document.createElement('small'); sm.textContent = [it.cat, it.unit, it.ean ? '' : 'sans code'].filter(Boolean).join(' · ');
@@ -437,7 +536,7 @@ function renderManual() {
     const mk = (cls, d, sign, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.dataset.id = it.id; b.dataset.d = String(d); b.textContent = sign; b.setAttribute('aria-label', label + ' ' + it.name); return b; };
     const qt = document.createElement('span'); qt.className = 'mqty'; qt.dataset.qty = it.id; qt.textContent = fmt(it.qty);
     ctl.append(mk('mn', -1, '−', 'Retirer'), qt, mk('pl', 1, '+', 'Ajouter'));
-    row.append(info, ctl); host.appendChild(row);
+    row.append(th, info, ctl); host.appendChild(row);
   });
   if (all.length > list.length) { const p = document.createElement('p'); p.textContent = (all.length - list.length) + ' autres articles : affine la recherche.'; host.appendChild(p); }
 }
@@ -457,7 +556,42 @@ async function manualAdjust(id, delta) {
 }
 $('#btn-man').addEventListener('click', () => { if (!endpoint()) { openSettings(); return; } openManual(); });
 $('#m-find').addEventListener('input', renderManual);
-$('#m-list').addEventListener('click', e => { const b = e.target.closest('button[data-d]'); if (b) manualAdjust(b.dataset.id, Number(b.dataset.d) * S.n); });
+$('#m-list').addEventListener('click', e => {
+  const t = e.target.closest('button[data-photo]'); if (t) { openPhoto(t.dataset.photo); return; }
+  const b = e.target.closest('button[data-d]'); if (b) manualAdjust(b.dataset.id, Number(b.dataset.d) * S.n);
+});
+/* photo d'un article existant */
+let photoFor = null, photoNew = null;
+function paintBig(url) {
+  const h = $('#p-big'); h.textContent = '';
+  if (!url) { h.textContent = 'Aucune photo'; return; }
+  const im = imgEl(url); im.onerror = () => { h.textContent = 'Aperçu indisponible'; }; h.appendChild(im);
+}
+function openPhoto(id) {
+  const it = S.items.find(x => x.id === id); if (!it) return;
+  photoFor = id; photoNew = null;
+  $('#p-name').textContent = it.name; $('#p-msg').className = 'msg'; $('#p-msg').textContent = '';
+  paintBig(thumbUrl(it, 400)); $('#p-save').disabled = true; $('#p-shot').textContent = it.photo ? 'Reprendre' : 'Prendre';
+  openSheet('photo');
+}
+function backToManual(note) { openSheet('manual'); renderManual(); const m = $('#m-msg'); m.className = note ? 'msg ok' : 'msg'; m.textContent = note || ''; }
+$('#p-close').addEventListener('click', () => backToManual(''));
+$('#p-shot').addEventListener('click', async () => {
+  const m = $('#p-msg'); m.className = 'msg'; m.textContent = '';
+  const u = await takePhoto();
+  if (u === null) { m.className = 'msg bad'; m.textContent = 'Caméra indisponible.'; }
+  else if (u) { photoNew = u; paintBig(u); $('#p-save').disabled = false; }
+});
+$('#p-save').addEventListener('click', async () => {
+  if (!photoNew || !photoFor) return;
+  const m = $('#p-msg'), btn = $('#p-save'); m.className = 'msg'; m.textContent = 'Enregistrement…'; btn.disabled = true;
+  try {
+    const j = await post({ action: 'photo', eid: uid(), id: photoFor, image: photoNew, device: S.device });
+    if (!j.ok) { m.className = 'msg bad'; m.textContent = j.error || 'Erreur du serveur'; btn.disabled = false; return; }
+    S.local[j.item.id] = { fid: j.item.photo, url: photoNew }; putItem(j.item); beep(true);
+    backToManual('Photo enregistrée : ' + j.item.name + '.');
+  } catch (err) { m.className = 'msg bad'; m.textContent = 'Pas de réseau. La photo n’est envoyée qu’en ligne : réessaie quand la connexion revient.'; btn.disabled = false; }
+});
 $('#m-close').addEventListener('click', () => closeSheet(false));
 $('#m-new').addEventListener('click', () => { S.current = { code: '', delta: 1, manual: true }; openCreate('', 1); });
 function stepQty(d) { S.n = Math.max(1, round(S.n + d)); LS.set('inv.n', S.n); $('#mq-n').textContent = '× ' + fmt(S.n); renderTop(); }
