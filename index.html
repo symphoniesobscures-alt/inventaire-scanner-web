@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#10261b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scanner">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Scanner d'inventaire</title>
+<style>
+/* Plan : écran de caméra plein cadre. Barre du haut : sens du mouvement (vert = entrée, rouge = sortie) et quantité par scan. Cadre de visée au centre, résultat en bas. */
+:root{--bg:#0b0f0d;--fg:#f2f5f3;--mut:#a3b0a8;--in:#2fbf71;--out:#e5484d;--warn:#f2b84b;--card:rgba(14,20,17,.94);--line:rgba(255,255,255,.16);--mode:#888;--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#000;color:var(--fg);font:400 16px/1.35 var(--font);overflow:hidden;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+body[data-mode="in"]{--mode:var(--in)}
+body[data-mode="out"]{--mode:var(--out)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-mode="">
+
+<video id="cam" playsinline muted autoplay></video>
+
+<div id="stage">
+<style>
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#stage{position:fixed;inset:0;pointer-events:none}
+#reticle{position:absolute;left:50%;top:44%;width:80%;max-width:520px;height:26%;min-height:120px;transform:translate(-50%,-50%);border:3px solid var(--mode);border-radius:16px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)}
+#reticle i{position:absolute;left:8px;right:8px;height:2px;top:50%;background:var(--mode);box-shadow:0 0 12px var(--mode);animation:sweep 1.8s ease-in-out infinite alternate}
+@keyframes sweep{from{top:12%}to{top:88%}}
+#hint{position:absolute;left:0;right:0;top:calc(44% + 17%);text-align:center;font-size:15px;color:#fff;text-shadow:0 1px 4px #000;padding:0 24px}
+#hint.bad{color:#ffb4b4;font-weight:600}
+#nocam{position:fixed;inset:0;display:grid;place-content:center;gap:14px;padding:32px;text-align:center;background:#000;pointer-events:auto}
+</style>
+  <div id="reticle"><i></i></div>
+  <div id="hint">Choisis Entrée ou Sortie, puis vise un code-barres.</div>
+</div>
+
+<header id="top">
+<style>
+#top{position:fixed;left:0;right:0;top:0;z-index:5;padding:max(10px,env(safe-area-inset-top)) 12px 10px;background:linear-gradient(to bottom,rgba(0,0,0,.78),rgba(0,0,0,0))}
+#top .r1{display:flex;gap:8px;align-items:stretch}
+#modes{display:flex;gap:8px;flex:1}
+#modes button{flex:1;height:58px;border-radius:14px;border:2px solid var(--line);background:rgba(20,26,23,.85);font-weight:700;font-size:18px;letter-spacing:.02em}
+#modes [data-mode="in"][aria-pressed="true"]{background:var(--in);border-color:var(--in);color:#04140a}
+#modes [data-mode="out"][aria-pressed="true"]{background:var(--out);border-color:var(--out);color:#fff}
+.sq{flex:none;width:58px;height:58px;border-radius:14px;border:2px solid var(--line);background:rgba(20,26,23,.85);font-size:22px;display:grid;place-items:center}
+#top .r2{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:8px}
+#qtyBox{display:flex;align-items:center;gap:6px;background:rgba(20,26,23,.85);border:1px solid var(--line);border-radius:99px;padding:4px}
+#qtyBox button{width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.1);font-size:22px;line-height:1}
+#qtyBox span{min-width:92px;text-align:center;font-weight:600}
+#pend{background:var(--warn);color:#1b1300;border:0;border-radius:99px;padding:10px 14px;font-weight:700;font-size:14px}
+#torch{height:52px;border-radius:99px;border:1px solid var(--line);background:rgba(20,26,23,.85);padding:0 16px}
+#torch[aria-pressed="true"]{background:#fff;color:#000}
+</style>
+  <div class="r1">
+    <div id="modes" role="group" aria-label="Sens du mouvement">
+      <button type="button" data-mode="in" aria-pressed="false">ENTRÉE +</button>
+      <button type="button" data-mode="out" aria-pressed="false">SORTIE −</button>
+    </div>
+    <button type="button" class="sq" id="btn-set" aria-label="Réglages">⚙</button>
+  </div>
+  <div class="r2">
+    <div id="qtyBox"><button type="button" id="qm" aria-label="Moins">−</button><span id="qn">Quantité × 1</span><button type="button" id="qp" aria-label="Plus">+</button></div>
+    <button type="button" id="torch" aria-pressed="false" hidden>Lampe</button>
+    <button type="button" id="pend" hidden></button>
+  </div>
+</header>
+
+<section id="card" hidden aria-live="polite">
+<style>
+#card{position:fixed;left:12px;right:12px;bottom:max(14px,env(safe-area-inset-bottom));z-index:6;background:var(--card);border:2px solid var(--mode);border-radius:18px;padding:14px 16px;display:grid;gap:6px}
+#card .nm{font-size:22px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+#card .mv{display:flex;align-items:baseline;gap:12px}
+#card .dl{font-size:30px;font-weight:800;color:var(--mode)}
+#card .qq{font-size:22px;font-variant-numeric:tabular-nums}
+#card .un{color:var(--mut)}
+#card .tags{display:flex;gap:8px;flex-wrap:wrap}
+.tag{font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:rgba(242,184,75,.18);color:var(--warn)}
+.tag.off{background:rgba(255,255,255,.12);color:#fff}
+#card .acts{display:flex;gap:10px;margin-top:4px}
+.btn{min-height:50px;padding:0 20px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.08);font-weight:600}
+.btn.pri{background:#fff;color:#000;border-color:#fff}
+.btn.dng{color:#ffb4b4}
+.btn:disabled{opacity:.5}
+</style>
+  <div class="nm" id="c-nm"></div>
+  <div class="mv"><span class="dl" id="c-dl"></span><span class="qq" id="c-qq"></span><span class="un" id="c-un"></span></div>
+  <div class="tags" id="c-tags"></div>
+  <div class="acts"><button type="button" class="btn" id="btn-undo">Annuler</button></div>
+</section>
+
+<div class="scrim" id="scrim" hidden>
+<style>
+.scrim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:560px;max-height:92vh;max-height:92dvh;overflow-y:auto;background:#121815;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border:1px solid var(--line)}
+.sheet h2{margin:0 0 4px;font-size:22px}
+.sheet p{margin:0 0 10px;color:var(--mut);font-size:14px}
+.sheet label{display:block;margin:12px 0 5px;font-size:13px;font-weight:600;color:var(--mut)}
+.fld{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);background:#0b0f0d;padding:0 12px;font-size:16px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.seg button{min-height:46px;border-radius:12px;border:1px solid var(--line);background:#0b0f0d;font-weight:600}
+.seg button[aria-pressed="true"]{background:#fff;color:#000;border-color:#fff}
+.foot{display:flex;gap:10px;margin-top:16px}
+.foot .pri{flex:1}
+.pick{display:grid;gap:6px;margin-top:8px}
+.pick button{display:grid;gap:2px;text-align:left;min-height:50px;border-radius:12px;border:1px solid var(--line);background:#0b0f0d;padding:6px 12px}
+.pick small{color:var(--mut)}
+.msg{min-height:20px;margin:10px 0 0;font-size:14px}
+.msg.bad{color:#ffb4b4}
+.msg.ok{color:#8fe3b2}
+code.big{font-size:19px;color:#fff;letter-spacing:.04em}
+</style>
+  <div class="sheet" id="sheet">
+    <div class="pane" data-pane="unknown" hidden>
+      <h2>Code inconnu</h2>
+      <p>Le code <code class="big" id="u-code"></code> n’est relié à aucun article.</p>
+      <label for="u-find">Relier à un article existant</label>
+      <input class="fld" id="u-find" autocomplete="off" placeholder="Chercher un article">
+      <div class="pick" id="u-pick"></div>
+      <p class="msg" id="u-msg" role="status"></p>
+      <div class="foot"><button type="button" class="btn" id="u-cancel">Ignorer</button><button type="button" class="btn pri" id="u-new">Créer un article</button></div>
+    </div>
+    <div class="pane" data-pane="create" hidden>
+      <h2>Nouvel article</h2>
+      <p>Code <code class="big" id="n-code"></code></p>
+      <div class="seg" id="n-type" role="group" aria-label="Type"><button type="button" data-type="ali" aria-pressed="true">Alimentaire</button><button type="button" data-type="mat" aria-pressed="false">Matériel</button></div>
+      <label for="n-name">Nom</label>
+      <input class="fld" id="n-name" maxlength="80" autocomplete="off" placeholder="Ex. Cola canette 33 cl">
+      <div class="g2">
+        <div><label for="n-cat">Catégorie</label><input class="fld" id="n-cat" list="cats" maxlength="40" autocomplete="off" placeholder="Boissons"></div>
+        <div><label for="n-unit">Unité</label><input class="fld" id="n-unit" maxlength="20" autocomplete="off" value="pièce"></div>
+      </div>
+      <div class="g2">
+        <div><label for="n-qty">Quantité en stock</label><input class="fld" id="n-qty" inputmode="decimal" autocomplete="off" value="1"></div>
+        <div id="n-expw"><label for="n-exp">DLC (facultatif)</label><input class="fld" id="n-exp" type="date"></div>
+      </div>
+      <datalist id="cats"></datalist>
+      <p class="msg" id="n-msg" role="alert"></p>
+      <div class="foot"><button type="button" class="btn" id="n-cancel">Retour</button><button type="button" class="btn pri" id="n-save">Créer et enregistrer</button></div>
+    </div>
+    <div class="pane" data-pane="settings" hidden>
+      <h2>Réglages</h2>
+      <p>Colle l’adresse complète du script Google (avec <b>?key=…</b>). Elle ne se saisit qu’une fois.</p>
+      <label for="s-url">Adresse du script</label>
+      <input class="fld" id="s-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec?key=…">
+      <label for="s-dev">Nom de cet appareil (pour le journal)</label>
+      <input class="fld" id="s-dev" maxlength="30" autocomplete="off">
+      <p class="msg" id="s-msg" role="status"></p>
+      <div class="foot"><button type="button" class="btn" id="s-close">Fermer</button><button type="button" class="btn pri" id="s-save">Enregistrer et tester</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="nocam" hidden>
+  <h2 style="margin:0">Caméra indisponible</h2>
+  <p id="nocam-t" style="margin:0;color:var(--mut)">Autorise l’appli à utiliser la caméra, puis réessaie.</p>
+  <button type="button" class="btn pri" id="nocam-retry">Réessayer</button>
+</div>
+
+<script src="zxing.min.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* stockage indisponible */ } }
+};
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const num = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+const round = n => Math.round(n * 100) / 100;
+const fmt = n => String(round(Number(n) || 0)).replace('.', ',');
+const eanKey = v => String(v || '').replace(/\s/g, '').replace(/^0+/, '');
+
+const S = {
+  cfg: LS.get('inv.cfg', null), mode: LS.get('inv.mode', null), n: LS.get('inv.n', 1),
+  items: LS.get('inv.items', []), queue: LS.get('inv.queue', []), orphans: LS.get('inv.orphans', []),
+  device: LS.get('inv.dev', null) || ('tel-' + Math.random().toString(36).slice(2, 6)),
+  lastCode: '', lastAt: 0, lastOk: { code: '', at: 0 }, last: null, current: null, busy: false
+};
+if (!(S.n > 0)) S.n = 1;
+LS.set('inv.dev', S.device);
+const save = () => { LS.set('inv.items', S.items); LS.set('inv.queue', S.queue); LS.set('inv.orphans', S.orphans); };
+
+/* ---------- réseau ---------- */
+const endpoint = () => (S.cfg && S.cfg.url) || '';
+async function post(body) {
+  const r = await fetch(endpoint(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
+  if (!r.ok) throw new TypeError('http ' + r.status);
+  let j; try { j = await r.json(); } catch (e) { throw new TypeError('réponse illisible'); }
+  return j;
+}
+async function refreshItems() {
+  const u = endpoint(); if (!u) return null;
+  const r = await fetch(u + (u.includes('?') ? '&' : '?') + 'action=list', { redirect: 'follow' });
+  const j = await r.json();
+  if (j.ok) { S.items = j.items; save(); }
+  return j;
+}
+const findItem = code => { const k = eanKey(code); return k ? S.items.find(i => eanKey(i.ean) === k) : null; };
+function putItem(it) {
+  const i = S.items.findIndex(x => x.id === it.id);
+  if (i >= 0) S.items[i] = it; else S.items.push(it);
+  save();
+}
+
+/* ---------- sons et retours ---------- */
+let actx = null;
+function beep(ok) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = ok ? 880 : 220; g.gain.value = 0.12;
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + (ok ? 0.09 : 0.25));
+  } catch (e) { /* pas de son */ }
+  try { navigator.vibrate && navigator.vibrate(ok ? 40 : [80, 60, 80]); } catch (e) { /* pas de vibration */ }
+}
+function hint(msg, bad) { const h = $('#hint'); h.textContent = msg; h.classList.toggle('bad', !!bad); }
+
+/* ---------- affichage ---------- */
+function renderTop() {
+  document.body.dataset.mode = S.mode || '';
+  $$('#modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)));
+  $('#qn').textContent = 'Quantité × ' + fmt(S.n);
+  const p = S.queue.length + S.orphans.length;
+  const b = $('#pend'); b.hidden = !p;
+  b.textContent = S.orphans.length ? S.orphans.length + ' à relier' + (S.queue.length ? ' · ' + S.queue.length + ' en attente' : '') : S.queue.length + ' en attente';
+  if (!S.mode) hint('Choisis Entrée ou Sortie, puis vise un code-barres.');
+  else if (!S.current) hint(S.mode === 'in' ? 'Entrée : vise un code-barres.' : 'Sortie : vise un code-barres.');
+}
+function showResult(item, before, after, delta, extra) {
+  S.last = { code: item.ean, delta, id: item.id };
+  const c = $('#card'); c.hidden = false;
+  $('#c-nm').textContent = item.name;
+  $('#c-dl').textContent = (delta >= 0 ? '+' : '−') + fmt(Math.abs(delta));
+  $('#c-qq').textContent = fmt(before) + ' → ' + fmt(after);
+  $('#c-un').textContent = item.unit || '';
+  const tags = [];
+  if (extra && extra.offline) tags.push(['En attente de réseau', 'off']);
+  if (after <= 0) tags.push(['Épuisé', '']); else if (item.min > 0 && after <= item.min) tags.push(['Stock bas', '']);
+  $('#c-tags').innerHTML = '';
+  tags.forEach(([t, k]) => { const s = document.createElement('span'); s.className = 'tag ' + k; s.textContent = t; $('#c-tags').appendChild(s); });
+  $('#btn-undo').disabled = false;
+  hint('');
+  clearTimeout(showResult.t); showResult.t = setTimeout(() => { if (!S.current) { $('#card').hidden = true; renderTop(); } }, 9000);
+}
+
+/* ---------- file d'attente hors ligne ---------- */
+function enqueue(body) { S.queue.push(body); save(); renderTop(); }
+let flushing = false;
+async function flush() {
+  if (flushing || !S.queue.length || !endpoint()) return;
+  flushing = true;
+  try {
+    while (S.queue.length) {
+      const body = S.queue[0];
+      let j;
+      try { j = await post(body); } catch (e) { break; }
+      S.queue.shift();
+      if (j.ok && body.action === 'scan' && j.found === false) S.orphans.push({ code: body.code, delta: body.delta });
+      if (j.ok && j.item) putItem(j.item);
+      save(); renderTop();
+    }
+  } finally { flushing = false; }
+}
+
+/* ---------- scan ---------- */
+function onCode(code) {
+  const now = Date.now();
+  const same = code === S.lastCode && now - S.lastAt < 1500;
+  S.lastCode = code; S.lastAt = now;
+  if (same || S.current || S.busy || !scrim.hidden) return;
+  if (!S.mode) { hint('Choisis d’abord Entrée ou Sortie.', true); beep(false); return; }
+  if (!endpoint()) { openSheet('settings'); return; }
+  if (code === S.lastOk.code && now - S.lastOk.at < 2500) return;
+  S.lastOk = { code, at: now };
+  handleScan({ code, delta: (S.mode === 'in' ? 1 : -1) * S.n });
+}
+async function handleScan(ev) {
+  S.busy = true;
+  try {
+    const body = { action: 'scan', eid: uid(), code: ev.code, delta: ev.delta, device: S.device };
+    let j;
+    try { j = await post(body); }
+    catch (e) {
+      const it = findItem(ev.code);
+      enqueue(body);
+      if (!it) { beep(false); hint('Hors ligne : code mis en attente, il sera vérifié au retour du réseau.', true); return; }
+      const before = Number(it.qty) || 0, after = Math.max(0, round(before + ev.delta));
+      it.qty = after; putItem(it); beep(true); showResult(it, before, after, after - before, { offline: true });
+      return;
+    }
+    if (!j.ok) { hint(j.error || 'Erreur du serveur', true); beep(false); return; }
+    if (!j.found) { beep(false); openUnknown(ev); return; }
+    putItem(j.item); beep(true);
+    showResult(j.item, j.before != null ? j.before : j.item.qty, j.after != null ? j.after : j.item.qty, ev.delta);
+  } finally { S.busy = false; }
+}
+$('#btn-undo').addEventListener('click', () => {
+  if (!S.last || S.busy) return;
+  const l = S.last; $('#btn-undo').disabled = true;
+  handleScan({ code: l.code, delta: -l.delta });
+});
+
+/* ---------- code inconnu ---------- */
+function openUnknown(ev) {
+  S.current = ev; $('#card').hidden = true;
+  $('#u-code').textContent = ev.code; $('#u-find').value = ''; $('#u-msg').textContent = ''; $('#u-msg').className = 'msg';
+  renderPick(); openSheet('unknown');
+}
+function renderPick() {
+  const q = $('#u-find').value.trim().toLowerCase();
+  const list = S.items.filter(i => !q || (i.name + ' ' + i.cat).toLowerCase().includes(q)).sort((a, b) => (!!a.ean - !!b.ean) || a.name.localeCompare(b.name, 'fr')).slice(0, 8);
+  const host = $('#u-pick'); host.innerHTML = '';
+  if (!list.length) { const p = document.createElement('p'); p.textContent = 'Aucun article trouvé.'; host.appendChild(p); return; }
+  list.forEach(it => {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.id = it.id;
+    const s1 = document.createElement('b'); s1.textContent = it.name;
+    const s2 = document.createElement('small'); s2.textContent = [it.cat, it.ean ? 'a déjà un code' : ''].filter(Boolean).join(' · ');
+    b.append(s1, s2); host.appendChild(b);
+  });
+}
+$('#u-find').addEventListener('input', renderPick);
+$('#u-pick').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-id]'); if (!b || !S.current) return;
+  const ev = S.current, msg = $('#u-msg');
+  msg.className = 'msg'; msg.textContent = 'Enregistrement…';
+  const body = { action: 'link', eid: uid(), code: ev.code, id: b.dataset.id, delta: ev.delta, device: S.device };
+  try {
+    const j = await post(body);
+    if (!j.ok) { msg.className = 'msg bad'; msg.textContent = j.error || 'Erreur'; return; }
+    putItem(j.item); closeSheet(true); beep(true); showResult(j.item, j.before, j.after, ev.delta);
+  } catch (err) { msg.className = 'msg bad'; msg.textContent = 'Pas de réseau. Réessaie quand la connexion revient.'; }
+});
+$('#u-cancel').addEventListener('click', () => closeSheet(true));
+function dropOrphan() { if (S.current && S.current.orphan) { S.orphans = S.orphans.filter(o => o.code !== S.current.code); save(); } }
+$('#u-new').addEventListener('click', () => {
+  const ev = S.current; if (!ev) return;
+  $('#n-code').textContent = ev.code; $('#n-name').value = ''; $('#n-cat').value = ''; $('#n-unit').value = 'pièce';
+  $('#n-qty').value = fmt(Math.max(0, ev.delta)); $('#n-exp').value = ''; $('#n-msg').textContent = '';
+  $('#cats').innerHTML = ''; [...new Set(S.items.map(i => i.cat).filter(Boolean))].forEach(c => { const o = document.createElement('option'); o.value = c; $('#cats').appendChild(o); });
+  setType('ali'); openSheet('create'); $('#n-name').focus();
+});
+let nType = 'ali';
+function setType(t) { nType = t; $$('#n-type button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === t))); $('#n-expw').hidden = t !== 'ali'; }
+$('#n-type').addEventListener('click', e => { const b = e.target.closest('button[data-type]'); if (b) setType(b.dataset.type); });
+$('#n-cancel').addEventListener('click', () => openSheet('unknown'));
+$('#n-save').addEventListener('click', async () => {
+  const ev = S.current; if (!ev) return;
+  const msg = $('#n-msg'); msg.className = 'msg bad';
+  const name = $('#n-name').value.trim();
+  if (!name) { msg.textContent = 'Donne un nom à l’article.'; return; }
+  const qty = num($('#n-qty').value);
+  if (!(qty >= 0)) { msg.textContent = 'La quantité doit être un nombre positif.'; return; }
+  const body = { action: 'create', eid: uid(), device: S.device, item: { name, type: nType, cat: $('#n-cat').value.trim(), unit: $('#n-unit').value.trim() || 'pièce', qty, exp: nType === 'ali' ? $('#n-exp').value : '', ean: ev.code } };
+  msg.className = 'msg'; msg.textContent = 'Enregistrement…';
+  $('#n-save').disabled = true;
+  try {
+    const j = await post(body);
+    if (!j.ok) { msg.className = 'msg bad'; msg.textContent = j.error || 'Erreur'; return; }
+    putItem(j.item); closeSheet(true); beep(true); showResult(j.item, 0, j.item.qty, j.item.qty);
+  } catch (err) { msg.className = 'msg bad'; msg.textContent = 'Pas de réseau. Réessaie quand la connexion revient.'; }
+  finally { $('#n-save').disabled = false; }
+});
+
+/* ---------- feuilles ---------- */
+const scrim = $('#scrim');
+function openSheet(pane) { $$('.pane').forEach(p => { p.hidden = p.dataset.pane !== pane; }); scrim.hidden = false; }
+function closeSheet(drop) { scrim.hidden = true; if (S.current) { if (drop) dropOrphan(); S.current = null; } renderTop(); }
+scrim.addEventListener('click', e => { if (e.target === scrim) closeSheet(false); });
+$('#pend').addEventListener('click', () => { flush(); if (S.orphans.length && !S.current) { const o = S.orphans[0]; openUnknown({ code: o.code, delta: o.delta, orphan: true }); } });
+
+/* ---------- réglages ---------- */
+function openSettings() { $('#s-url').value = endpoint(); $('#s-dev').value = S.device; $('#s-msg').textContent = ''; $('#s-msg').className = 'msg'; openSheet('settings'); }
+$('#btn-set').addEventListener('click', openSettings);
+$('#s-close').addEventListener('click', () => closeSheet(false));
+$('#s-save').addEventListener('click', async () => {
+  const url = $('#s-url').value.trim(), msg = $('#s-msg');
+  if (!/^https:\/\/script\.google\.com\/.+\?.*key=/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)/.test(url)) { msg.className = 'msg bad'; msg.textContent = 'L’adresse doit commencer par https://script.google.com/ et contenir ?key=…'; return; }
+  S.cfg = { url }; LS.set('inv.cfg', S.cfg);
+  const dev = $('#s-dev').value.trim(); if (dev) { S.device = dev; LS.set('inv.dev', dev); }
+  msg.className = 'msg'; msg.textContent = 'Test en cours…';
+  try {
+    const j = await refreshItems();
+    if (j && j.ok) { msg.className = 'msg ok'; msg.textContent = 'Connecté : ' + j.items.length + ' article' + (j.items.length > 1 ? 's' : '') + '.'; renderTop(); flush(); }
+    else { msg.className = 'msg bad'; msg.textContent = (j && j.error) || 'Réponse inattendue.'; }
+  } catch (e) { msg.className = 'msg bad'; msg.textContent = 'Le script ne répond pas. Vérifie l’adresse et le réseau.'; }
+});
+
+/* ---------- mode et quantité ---------- */
+$('#modes').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (!b) return; S.mode = b.dataset.mode; LS.set('inv.mode', S.mode); S.current = null; renderTop(); beep(true); });
+$('#qm').addEventListener('click', () => { S.n = Math.max(1, round(S.n - 1)); LS.set('inv.n', S.n); renderTop(); });
+$('#qp').addEventListener('click', () => { S.n = round(S.n + 1); LS.set('inv.n', S.n); renderTop(); });
+$('#qn').addEventListener('click', () => { S.n = 1; LS.set('inv.n', 1); renderTop(); });
+
+/* ---------- caméra et décodage ---------- */
+const video = $('#cam');
+let stream = null, track = null, running = false, phase = 0, reader = null, hints = null;
+const cvs = document.createElement('canvas');
+const g2d = cvs.getContext('2d', { willReadFrequently: true });
+function initZX() {
+  if (!window.ZXing || reader) return !!reader;
+  const Z = window.ZXing;
+  hints = new Map();
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.QR_CODE]);
+  hints.set(Z.DecodeHintType.TRY_HARDER, true);
+  reader = new Z.MultiFormatReader();
+  return true;
+}
+function decodeFrame() {
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return null;
+  const crop = phase % 2 === 1;
+  const sw = crop ? Math.round(vw * 0.7) : vw, sh = crop ? Math.round(vh * 0.55) : vh;
+  const sx = Math.round((vw - sw) / 2), sy = Math.round((vh - sh) / 2);
+  const k = Math.min(1, 960 / sw);
+  cvs.width = Math.max(1, Math.round(sw * k)); cvs.height = Math.max(1, Math.round(sh * k));
+  g2d.drawImage(video, sx, sy, sw, sh, 0, 0, cvs.width, cvs.height);
+  const Z = window.ZXing;
+  try { return reader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cvs))), hints).getText(); }
+  catch (e) { return null; }
+}
+async function tick() {
+  if (!running) return;
+  try { phase++; const code = decodeFrame(); if (code) onCode(code); } catch (e) { /* image suivante */ }
+  setTimeout(tick, 100);
+}
+async function startCamera() {
+  $('#nocam').hidden = true;
+  if (!initZX()) { showNoCam('Le lecteur de codes-barres n’a pas pu se charger.'); return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+  } catch (e) { showNoCam(e && e.name === 'NotAllowedError' ? 'Autorise l’appli à utiliser la caméra dans les réglages du téléphone, puis réessaie.' : 'Aucune caméra utilisable n’a été trouvée.'); return; }
+  video.srcObject = stream;
+  try { await video.play(); } catch (e) { /* lecture automatique */ }
+  track = stream.getVideoTracks()[0];
+  try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { /* mise au point automatique du téléphone */ }
+  try { const caps = track.getCapabilities ? track.getCapabilities() : {}; $('#torch').hidden = !caps.torch; } catch (e) { $('#torch').hidden = true; }
+  if (!running) { running = true; tick(); }
+  keepAwake();
+}
+let wake = null;
+async function keepAwake() {
+  try { if (navigator.wakeLock && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) { wake = null; }
+}
+function stopCamera() { running = false; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; track = null; }
+function showNoCam(t) { $('#nocam-t').textContent = t; $('#nocam').hidden = false; }
+$('#nocam-retry').addEventListener('click', startCamera);
+$('#torch').addEventListener('click', async () => {
+  const on = $('#torch').getAttribute('aria-pressed') !== 'true';
+  try { await track.applyConstraints({ advanced: [{ torch: on }] }); $('#torch').setAttribute('aria-pressed', String(on)); } catch (e) { $('#torch').hidden = true; }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else { startCamera(); flush(); refreshItems().catch(() => {}); } });
+window.addEventListener('online', () => { flush(); refreshItems().catch(() => {}); });
+
+/* ---------- démarrage ---------- */
+renderTop();
+if (!endpoint()) openSettings();
+startCamera();
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && location.hostname !== 'appassets.androidplatform.net') { navigator.serviceWorker.register('sw.js').catch(() => {}); }
+refreshItems().then(flush).catch(() => {});
+setInterval(() => { flush(); }, 15000);
+setInterval(() => { if (!S.current && endpoint()) refreshItems().catch(() => {}); }, 90000);
+})();
+</script>
+</body>
+</html>
